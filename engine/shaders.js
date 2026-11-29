@@ -416,6 +416,8 @@ export const COMPOSITE = () => HEAD() + `
 uniform sampler2D uSrc;
 uniform vec3 uPalA, uPalB, uPalC, uPalD;
 uniform float uPalOn;
+uniform sampler2D uPalTex;   // Iris gradient, 256x1, when uPalLut is 1
+uniform float uPalLut;
 
 vec2 mapUV(vec2 uv){
   float asp = uRes.x / uRes.y;
@@ -444,9 +446,10 @@ vec2 mapUV(vec2 uv){
 void main(){
   vec3 col = texture2D(uSrc, mapUV(vUv)).rgb;
   float lum = dot(col, vec3(0.299, 0.587, 0.114));
-  if (uPalOn > 0.5){
+  if (uPalOn > 0.5 || uPalLut > 0.5){
     float t = lum * P_palFreq + P_palPhase + P_palAcc;
-    vec3 pc = uPalA + uPalB * cos(TAU * (uPalC * t + uPalD));
+    vec3 pc = uPalLut > 0.5 ? texture2D(uPalTex, vec2((fract(t)*255.0 + 0.5)/256.0, 0.5)).rgb
+                            : uPalA + uPalB * cos(TAU * (uPalC * t + uPalD));
     pc *= smoothstep(0.0, 0.35, lum) * (0.6 + 0.6*lum);
     col = mix(col, pc, P_palMix);
   }

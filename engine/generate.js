@@ -52,7 +52,7 @@ export function randomPreset() {
   // structure choices
   params.waveMode = pick([1, 1, 2, 3, 4, 5, 1, 4]);
   params.shapeMode = R() < 0.5 ? pick([1, 2, 3]) : 0;
-  params.palette = R() < 0.15 ? 0 : 1 + Math.floor(R() * (PALETTES.length - 1));
+  params.palette = R() < 0.15 ? 0 : 1 + Math.floor(R() * (PALETTES.length - 2));   // never the Iris slot
   params.edgeMode = pick([0, 1, 1, 2]);
   params.outMirror = R() < 0.15 ? pick([1, 2, 3]) : 0;
   if (R() < 0.55) params.fold = 0;
@@ -102,7 +102,7 @@ export function mutatePreset(pr, amount = 0.5) {
     if (d.key.startsWith('lfo') && R() > amount) continue;
     const v = out.params[d.key];
     if (d.type === 'enum') {
-      if (d.key === 'palette' && R() < amount * 0.2) out.params.palette = Math.floor(R() * PALETTES.length);
+      if (d.key === 'palette' && R() < amount * 0.2) out.params.palette = Math.floor(R() * (PALETTES.length - 1));
       else if (d.key === 'waveMode' && R() < amount * 0.12) out.params.waveMode = pick([1, 2, 3, 4, 5]);
       continue;
     }

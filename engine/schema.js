@@ -32,7 +32,10 @@ export const PALETTES = [
   { name: 'Copper', abcd: [[0.8, 0.5, 0.4], [0.2, 0.4, 0.2], [2, 1, 1], [0, 0.25, 0.25]] },
   { name: 'Bone', abcd: [[0.55, 0.52, 0.48], [0.45, 0.45, 0.45], [0.5, 0.5, 0.5], [0, 0.02, 0.05]] },
   { name: 'Neon', abcd: [[0.5, 0.5, 0.5], [0.6, 0.6, 0.6], [1, 1, 1], [0.3, 0.2, 0.2]] },
+  // a gradient from the shared snicker02 Iris library, carried by the preset as preset.iris = { lut, name }
+  { name: 'Iris gradient', abcd: null, iris: true },
 ];
+export const IRIS_PAL = PALETTES.length - 1;
 
 export const GROUPS = [
   ['motion', 'Motion'], ['feedback', 'Feedback'], ['wave', 'Wave'], ['shape', 'Shapes'],
