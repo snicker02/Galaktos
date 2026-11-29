@@ -1,6 +1,6 @@
 // Galaktos — panels (one tab per section).
 import { el, fmt, section, button, numberRow, selectRow, boolRow, paramRow } from './widgets.js';
-import { PARAMS, PARAM, SOURCES } from '../engine/schema.js';
+import { PARAMS, PARAM, SOURCES, PALETTES, IRIS_PAL } from '../engine/schema.js';
 import { DEFAULT_AUDIO } from '../engine/audio.js';
 
 const TABS = [
@@ -98,7 +98,10 @@ export function buildPanels(app) {
         const first = PARAM[keys[0]];
         const open = !GEN_PAGES.has(gid) || (first.type === 'enum' ? app.preset.params[keys[0]] > 0 : app.preset.params[keys[0]] > 0);
         const s = section(title + (GEN_PAGES.has(gid) && !open ? ' — off' : ''), open);
-        for (const k of keys) s.body.append(paramWidget(k));
+        for (const k of keys) {
+          s.body.append(paramWidget(k));
+          if (k === 'palette') { const ir = irisRow(); if (ir) s.body.append(ir); }
+        }
         pg.append(s.root);
       }
       if (gid === 'mod') pg.append(el('div', { id: 'routes' }));
@@ -295,6 +298,41 @@ export function buildPanels(app) {
       const w = rows.get(key);
       if (w) w.live(v[key]);
     }
+  }
+
+  // Iris row under the palette: pick / roll a gradient from the shared snicker02 library, or save the palette into it
+  function irisLabel() {
+    const w = rows.get('palette'), o = w && w.root.querySelector(`option[value="${IRIS_PAL}"]`);
+    if (o) o.textContent = app.preset.iris ? 'Iris · ' + app.preset.iris.name : 'Iris gradient';
+  }
+  function irisRow() {
+    const SG = window.SnickerGradients;
+    if (!SG || !SG.buttons) return null;
+    irisLabel();
+    const [pick, rand] = SG.buttons({
+      title: 'Output palette',
+      onPick: (rec) => {
+        let bin = ''; for (const c of SG.rgb(rec)) bin += String.fromCharCode(c[0], c[1], c[2]);
+        app.preset.iris = { lut: btoa(bin), name: rec.name };
+        app.preset.params.palette = IRIS_PAL;
+        refreshParam('palette'); irisLabel(); app.markEdited();
+      },
+      onError: (e) => app.toast(e.message, true),
+    });
+    const save = button('Save to Iris', () => {
+      const i = Math.round(app.preset.params.palette), P = PALETTES[i] || PALETTES[0];
+      let cols;
+      if (P.iris && app.preset.iris) {
+        const s = atob(app.preset.iris.lut);
+        cols = Array.from({ length: 256 }, (_, k) => [s.charCodeAt(k * 3), s.charCodeAt(k * 3 + 1), s.charCodeAt(k * 3 + 2)]);
+      } else if (P.abcd) {
+        const [a, b, c, d] = P.abcd;
+        cols = Array.from({ length: 256 }, (_, k) => [0, 1, 2].map((ch) => Math.round(255 * Math.max(0, Math.min(1, a[ch] + b[ch] * Math.cos(2 * Math.PI * (c[ch] * k / 256 + d[ch])))))));
+      } else { app.toast('Pick a palette first — Raw colour has no gradient', true); return; }
+      try { SG.saveLut('Galaktos · ' + (P.iris ? app.preset.iris.name : P.name), cols, ['galaktos']); app.toast('Saved to Iris'); }
+      catch (e) { app.toast('Could not save to Iris', true); }
+    }, 'Put the current palette in your shared Iris gradient library');
+    return el('div', { class: 'bar irisrow' }, pick, rand, save);
   }
 
   function onPresetLoaded() {

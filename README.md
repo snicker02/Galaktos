@@ -1,4 +1,4 @@
-# Galaktos v2.3.0
+# Galaktos v2.4.0
 
 > **⚠ FLASHING LIGHTS WARNING: Galaktos produces flashing lights, strobing and rapidly changing patterns that may trigger seizures in people with photosensitive epilepsy. Viewer discretion is advised. Stop using it immediately if you feel dizzy, disoriented or unwell.**
 
@@ -129,7 +129,17 @@ engine/presets.js    factory presets
 ui/                  panels, widgets, library, responsive layout
 ```
 
+## Iris gradients
+
+Under **Palette** on the Colour page, **Iris…** opens the shared
+[Iris](https://snicker02.github.io/Iris/) gradient library and **🎲 Iris** rolls a random
+one. It becomes the preset's *Iris gradient* palette, sampled exactly from a 256×1 texture
+with the usual Palette freq / phase / speed / mix, and is saved inside the preset
+(`iris: { lut, name }`). Randomise and Mutate never land on the Iris slot by chance.
+**Save to Iris** puts the current palette into the library.
+
 ## Changelog
+- **2.4.0** — Iris gradients: pick, roll and save palettes through the shared snicker02 gradient library.
 
 - **2.2.1** – Added a bold flashing-lights (photosensitivity) warning at the top of the app and the README.
 - **2.2.0** – Added 7 generators (curves, spirals, rays, pulse rings, lattice, metaballs, plasma) and a Fractals tab with escape-time sets, a kaleidoscopic IFS and a complex feedback map. 22 new presets. The randomiser and Mutate now use the new generators. The app reports an error if the GPU doesn't allow enough shader uniforms.

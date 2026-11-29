@@ -199,6 +199,27 @@ export class Renderer {
     this.frame++;
   }
 
+  // Iris gradient for the 'Iris gradient' palette: base64 RGB x256 -> 256x1 texture (re-uploaded only on change)
+  setIris(b64) {
+    b64 = b64 || '';
+    if (b64 === this.irisSrc && this.irisTex) return;
+    const gl = this.gl;
+    let bytes = null;
+    try { const s = atob(b64); if (s.length === 768) bytes = Uint8Array.from(s, (c) => c.charCodeAt(0)); } catch { /* not a gradient */ }
+    if (!this.irisTex) this.irisTex = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, this.irisTex);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, bytes ? 256 : 1, 1, 0, gl.RGB, gl.UNSIGNED_BYTE, bytes || new Uint8Array(3));
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.activeTexture(gl.TEXTURE0);
+    this.irisSrc = b64; this.irisOk = !!bytes;
+  }
+
   // Draw the current feedback image to the canvas with the output grading.
   present(values, time) {
     const gl = this.gl;
@@ -213,7 +234,11 @@ export class Renderer {
     this._common(this.comp, this.canvas.width, this.canvas.height, time);
     const pal = PALETTES[Math.round(values.palette)] || PALETTES[0];
     const u = this.comp.uni;
-    if (pal.abcd) {
+    const lut = pal.iris && this.irisOk;
+    gl.uniform1f(u.uPalLut, lut ? 1 : 0);
+    if (u.uPalTex) { gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.irisTex); gl.uniform1i(u.uPalTex, 1); gl.activeTexture(gl.TEXTURE0); }
+    if (lut) gl.uniform1f(u.uPalOn, 0);
+    else if (pal.abcd) {
       gl.uniform3fv(u.uPalA, pal.abcd[0]); gl.uniform3fv(u.uPalB, pal.abcd[1]);
       gl.uniform3fv(u.uPalC, pal.abcd[2]); gl.uniform3fv(u.uPalD, pal.abcd[3]);
       gl.uniform1f(u.uPalOn, 1);

@@ -18,6 +18,8 @@ export function normalizePreset(pr) {
     const v = Number(ps[d.key]);
     out.params[d.key] = Number.isFinite(v) ? v : d.def;
   }
+  // Iris gradient: base64 RGB x256 plus its name
+  if (pr && pr.iris && typeof pr.iris.lut === 'string' && pr.iris.lut.length === 1024) out.iris = { lut: pr.iris.lut, name: String(pr.iris.name || 'Iris') };
   const ms = (pr && pr.mods) || {};
   for (const [k, m] of Object.entries(ms)) {
     if (!PARAM[k] || PARAM[k].nomod || !Array.isArray(m) || !m[0]) continue;
@@ -34,7 +36,9 @@ export function clonePreset(p) { return JSON.parse(JSON.stringify(p)); }
 export function compactPreset(p) {
   const params = {};
   for (const d of PARAMS) if (Math.abs(p.params[d.key] - d.def) > 1e-9) params[d.key] = +p.params[d.key].toFixed(6);
-  return { name: p.name, params, mods: clonePreset(p.mods) };
+  const out = { name: p.name, params, mods: clonePreset(p.mods) };
+  if (p.iris) out.iris = { lut: p.iris.lut, name: p.iris.name };
+  return out;
 }
 
 export class Modulator {
