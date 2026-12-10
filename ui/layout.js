@@ -2,6 +2,7 @@
 const PHONE = '(max-width: 760px), (max-height: 500px) and (orientation: landscape)';
 
 export function initLayout(app) {
+  if (window.SnickerKit) return;   // the snicker-kit (kit-glue.js) docks the view and makes the tabs
   const mq = window.matchMedia(PHONE);
   const land = window.matchMedia('(orientation: landscape)');
   const apply = () => {

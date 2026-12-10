@@ -1,6 +1,9 @@
 // Galaktos — DOM widget helpers (no dependencies).
 import { SOURCES } from '../engine/schema.js';
 
+// long labels get a full-width field in the snicker-kit palettes
+const wide = (label) => (String(label).length > 10 ? '' : null);
+
 export function el(tag, attrs = {}, ...kids) {
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs || {})) {
@@ -56,7 +59,7 @@ export function download(name, data, type = 'application/json') {
 
 // Plain numeric slider row (for app settings).
 export function numberRow({ label, min, max, step, value, tip, onInput, onReset }) {
-  const range = el('input', { type: 'range', min, max, step, value });
+  const range = el('input', { type: 'range', min, max, step, value, 'data-label': label });
   const num = el('input', { type: 'number', step, value: fmt(+value), class: 'num' });
   const lab = el('label', { title: (tip || '') + (onReset ? '\nDouble-tap: reset' : '') }, label);
   range.addEventListener('input', () => { num.value = fmt(+range.value); onInput(+range.value); });
@@ -66,11 +69,11 @@ export function numberRow({ label, min, max, step, value, tip, onInput, onReset 
   });
   const set = (v) => { range.value = v; num.value = fmt(+v); };
   if (onReset) onDoubleTap(lab, () => set(onReset()));
-  return { root: el('div', { class: 'row' }, lab, range, num, el('span')), set };
+  return { root: el('div', { class: 'row', 'data-wide': wide(label) }, lab, range, num, el('span')), set };
 }
 
 export function selectRow({ label, options, value, tip, onChange }) {
-  const s = el('select');
+  const s = el('select', { 'data-label': label });
   for (const [v, t] of options) s.append(el('option', { value: v }, t));
   s.value = String(value);
   s.addEventListener('change', () => onChange(s.value));
@@ -78,10 +81,10 @@ export function selectRow({ label, options, value, tip, onChange }) {
 }
 
 export function boolRow({ label, value, tip, onChange }) {
-  const cb = el('input', { type: 'checkbox' });
+  const cb = el('input', { type: 'checkbox', 'data-label': label });
   cb.checked = !!value;
   cb.addEventListener('change', () => onChange(cb.checked));
-  return { root: el('div', { class: 'row bool' }, el('label', { class: 'cbl', title: tip || '' }, cb, ' ', label)), set: (v) => { cb.checked = !!v; } };
+  return { root: el('div', { class: 'row bool', 'data-wide': wide(label) }, el('label', { class: 'cbl', title: tip || '' }, cb, ' ', label)), set: (v) => { cb.checked = !!v; } };
 }
 
 // Preset parameter row: base slider + live modulated marker + modulation route.
@@ -95,14 +98,14 @@ export function paramRow({ def, value, mod, onValue, onMod, onReset }) {
   let setVal, marker = null, modBtn = null, modBox = null;
 
   if (isEnum) {
-    const s = el('select');
+    const s = el('select', { 'data-label': def.label });
     for (const [v, t] of def.options) s.append(el('option', { value: v }, t));
     s.value = String(Math.round(value));
     s.addEventListener('change', () => onValue(+s.value));
     setVal = (v) => { s.value = String(Math.round(v)); };
     root.append(el('div', { class: 'row sel' }, lab, s));
   } else {
-    const range = el('input', { type: 'range', min: def.min, max: def.max, step: def.step, value });
+    const range = el('input', { type: 'range', min: def.min, max: def.max, step: def.step, value, 'data-label': def.label });
     const num = el('input', { type: 'number', step: def.step, value: fmt(+value), class: 'num' });
     marker = el('i', { class: 'live' });
     const wrap = el('div', { class: 'rwrap' }, range, marker);
@@ -141,7 +144,7 @@ export function paramRow({ def, value, mod, onValue, onMod, onReset }) {
       });
       amt.addEventListener('input', () => { amtNum.value = fmt(+amt.value); emit(); });
       amtNum.addEventListener('change', () => { const v = parseFloat(amtNum.value); if (Number.isFinite(v)) { amt.value = Math.max(-1, Math.min(1, v)); emit(); } });
-      modBox = el('div', { class: 'modrow' },
+      modBox = el('div', { class: 'modrow', 'data-sk': 'keep' },   // the snicker-kit leaves the route row as it is
         el('span', { class: 'modlab' }, '∿ by'), src, amt, amtNum,
         el('button', { class: 'modclear', title: 'Remove modulation', onclick: () => { setMod(null); onMod('', 0); } }, '×'));
       modBtn.addEventListener('click', () => { root.classList.toggle('modopen'); });
@@ -149,7 +152,7 @@ export function paramRow({ def, value, mod, onValue, onMod, onReset }) {
       root.dataset.mod = '1';
       root._setMod = setMod;
     }
-    root.append(el('div', { class: 'row' }, lab, wrap, num, modBtn || el('span')));
+    root.append(el('div', { class: 'row', 'data-wide': modBtn ? '' : wide(def.label) }, lab, wrap, num, modBtn || el('span')));   // ∿ takes room from the label
     if (modBox) root.append(modBox);
   }
   onDoubleTap(lab, () => { const v = onReset(); if (v != null) setVal(v); });

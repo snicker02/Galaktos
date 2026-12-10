@@ -139,6 +139,7 @@ with the usual Palette freq / phase / speed / mix, and is saved inside the prese
 **Save to Iris** puts the current palette into the library.
 
 ## Changelog
+- **3.0.0** — Shared desktop controls (snicker-kit): a section rail with one floating palette per page on desktop, the kit's docked view and tabs on phones (`ui/layout.js` stands down when the kit loads). ∿ sits inside each field and opens its route row underneath. Top bar: Export (PNG/JPG/WebP at any size, from the current frame), Random, Reset (revert), ◀ ▶ presets, Mutate, Shelf. The flashing-lights warning now sits across the top of the view.
 - **2.4.0** — Iris gradients: pick, roll and save palettes through the shared snicker02 gradient library.
 
 - **2.2.1** – Added a bold flashing-lights (photosensitivity) warning at the top of the app and the README.
