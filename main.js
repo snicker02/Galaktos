@@ -11,7 +11,7 @@ import { download } from './ui/widgets.js';
 import { initLayout } from './ui/layout.js';
 import { Recorder } from './engine/recorder.js';
 
-const VERSION = '2.4.0';
+const VERSION = '3.0.0';
 const LS_SETTINGS = 'galaktos.settings';
 const DEFAULT_OUT = Object.freeze({
   speed: 1, fpsCap: 0, resScale: 1, simScale: 1, blend: 2.5, cycle: 0, cycleRandom: true, showTitle: true,
