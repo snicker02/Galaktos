@@ -11,7 +11,7 @@ import { download } from './ui/widgets.js';
 import { initLayout } from './ui/layout.js';
 import { Recorder } from './engine/recorder.js';
 
-const VERSION = '3.0.0';
+const VERSION = '3.0.1';
 const LS_SETTINGS = 'galaktos.settings';
 const DEFAULT_OUT = Object.freeze({
   speed: 1, fpsCap: 0, resScale: 1, simScale: 1, blend: 2.5, cycle: 0, cycleRandom: true, showTitle: true,
@@ -42,6 +42,12 @@ function boot() {
   try {
     app.renderer = new Renderer($('out'));
   } catch (e) { fatal('Could not start WebGL: ' + e.message); console.error(e); return; }
+  // GPU context loss (phones reclaim it when the tab is backgrounded): pause, then rebuild the renderer on restore.
+  $('out').addEventListener('webglcontextlost', (e) => { e.preventDefault(); app.glLost = true; });
+  $('out').addEventListener('webglcontextrestored', () => {
+    try { app.renderer = new Renderer($('out')); app.glLost = false; app.resize(); }
+    catch (e) { fatal('Could not restore WebGL: ' + e.message); console.error(e); }
+  });
   app.audio = new AudioEngine();
   app.audio.set(saved.audio || {});
   app.mod = new Modulator();
@@ -173,6 +179,7 @@ function computeValues(dt, sdt) {
 
 function loop(now) {
   requestAnimationFrame(loop);
+  if (app.glLost || !app.renderer.targets.length) { last = now; return; }   // lost context, or no size yet (first frames on phones)
   let dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
   last = now;
   const o = app.out;

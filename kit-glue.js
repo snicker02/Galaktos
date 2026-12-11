@@ -41,7 +41,7 @@ function start() {
   });
   const outPage = sections[sections.length - 1].el; outPage.append($('credit'));
   const kit = window.SnickerKit.create({
-    app: 'Galaktos', version: '3.0.0',
+    app: 'Galaktos', version: '3.0.1',
     viewer: $('stage'),
     sections,
     presets: false,
