@@ -179,7 +179,7 @@ function computeValues(dt, sdt) {
 
 function loop(now) {
   requestAnimationFrame(loop);
-  if (app.glLost) { last = now; return; }
+  if (app.glLost || !app.renderer.targets.length) { last = now; return; }   // lost context, or no size yet (first frames on phones)
   let dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
   last = now;
   const o = app.out;
