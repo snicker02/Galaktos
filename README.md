@@ -1,10 +1,18 @@
-# Galaktos v2.4.0
+# Galaktos v3.1.0
 
 > **⚠ FLASHING LIGHTS WARNING: Galaktos produces flashing lights, strobing and rapidly changing patterns that may trigger seizures in people with photosensitive epilepsy. Viewer discretion is advised. Stop using it immediately if you feel dizzy, disoriented or unwell.**
 
 Galaktos is an audio-reactive feedback visualizer with its own engine and its own presets. Every parameter is a control, and any control can be driven by the music.
 
 It's written from scratch in WebGL1 with no outside libraries. It contains no MilkDrop or Butterchurn code or presets.
+
+## Simple, My setup, Full
+
+- **Simple** opens first: **Presets** (as pictures), **More like this**, **Evolve**, **Surprise me**, **Sound** (built-in beat, microphone or your own song) and **Pause** under the picture, with a one-press Save and Undo above it.
+- **My setup** starts as a copy of Simple. Tick whatever else you want to see.
+- **Full** is every setting, plus the **Mutation grid** (Presets → Create): the current look with 8 or 15 changed copies running live beside it. Click one to breed from it.
+
+Switching only shows or hides controls; the preset doesn't change. The flashing-lights warning is there in all three.
 
 ## Run
 
@@ -127,6 +135,11 @@ engine/recorder.js   MP4 (WebCodecs) / WebM (MediaRecorder) capture
 engine/mp4.js        MP4 writer: H.264 + AAC/Opus, moov-first
 engine/presets.js    factory presets
 ui/                  panels, widgets, library, responsive layout
+ui/simple.js         the bar under the picture, the preset gallery and the mutation grid
+kit-glue.js          the pages as snicker-kit sections, and what Simple shows
+kit/                 Galaktos's own copy of snicker-kit, with the Simple / My setup / Full setups
+thumbs/              the gallery's pictures, made by tools/thumbs.py (run it after adding a preset)
+tests/check.mjs      node tests/check.mjs
 ```
 
 ## Iris gradients
@@ -139,6 +152,8 @@ with the usual Palette freq / phase / speed / mix, and is saved inside the prese
 **Save to Iris** puts the current palette into the library.
 
 ## Changelog
+
+- **3.1.0** — Simple, My setup and Full: it now opens with six buttons under the picture instead of every setting, and presets are picked by their pictures. New live mutation grid, undo and redo, and a Pause button. On phones the flashing-lights warning no longer covers a third of the screen.
 - **3.0.1** — Survives GPU context loss: the renderer rebuilds itself when the browser hands the context back (common on phones after switching apps), instead of leaving a dead canvas.
 - **3.0.0** — Shared desktop controls (snicker-kit): a section rail with one floating palette per page on desktop, the kit's docked view and tabs on phones (`ui/layout.js` stands down when the kit loads). ∿ sits inside each field and opens its route row underneath. Top bar: Export (PNG/JPG/WebP at any size, from the current frame), Random, Reset (revert), ◀ ▶ presets, Mutate, Shelf. The flashing-lights warning now sits across the top of the view.
 - **2.4.0** — Iris gradients: pick, roll and save palettes through the shared snicker02 gradient library.

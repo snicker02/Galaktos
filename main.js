@@ -10,8 +10,9 @@ import { buildPanels } from './ui/panels.js';
 import { download } from './ui/widgets.js';
 import { initLayout } from './ui/layout.js';
 import { Recorder } from './engine/recorder.js';
+import { h, buildBar, setBtn, Gallery, MutationGrid, look } from './ui/simple.js';
 
-const VERSION = '3.0.1';
+const VERSION = '3.1.0';
 const LS_SETTINGS = 'galaktos.settings';
 const DEFAULT_OUT = Object.freeze({
   speed: 1, fpsCap: 0, resScale: 1, simScale: 1, blend: 2.5, cycle: 0, cycleRandom: true, showTitle: true,
@@ -58,6 +59,8 @@ function boot() {
 
   app.panels = buildPanels(app);
   app.lib.setCurrent(first);
+  buildSimple();
+  record();
   initLayout(app);
 
   new ResizeObserver(() => app.resize()).observe($('stage'));
@@ -102,15 +105,17 @@ app.loadById = function (id, blend) {
   app.panels.onPresetLoaded();
   showTitle(e.name);
   app.saveSettings();
+  record();
 };
 
-function loadUnsaved(pr, msg) {
-  setPreset(pr, null, app.out.blend);
+function loadUnsaved(pr, msg, blend = app.out.blend) {
+  setPreset(pr, null, blend);
   app.edited = true;
   app.lib.setCurrent(null);
   app.panels.onPresetLoaded();
   showTitle(app.preset.name);
   if (msg) app.toast(msg);
+  record();
 }
 
 app.newRandom = () => loadUnsaved(randomPreset(), 'New random preset — Save it if you like it');
@@ -118,14 +123,123 @@ app.mutate = (amt = 0.4) => {
   const keepBase = app.baseline;
   loadUnsaved(mutatePreset(app.preset, amt));
   app.baseline = keepBase; // double-tap reset still goes back to the original
+  record();
 };
 app.revert = () => {
   app.preset = clonePreset(app.baseline);
   app.edited = false;
   app.panels.onPresetLoaded();
   app.toast('Reverted');
+  record();
 };
-app.markEdited = () => { app.edited = true; };
+let editT = 0;
+app.markEdited = () => { app.edited = true; clearTimeout(editT); editT = setTimeout(record, 500); };
+
+// ---------------- undo / redo: whole presets ----------------
+const hist = []; let hpos = -1;
+function record() {
+  clearTimeout(editT);
+  const now = JSON.stringify(app.preset), top = hist[hpos];
+  if (!top || top.look !== now) { hist.splice(hpos + 1); hist.push({ look: now }); if (hist.length > 80) hist.shift(); hpos = hist.length - 1; }
+  Object.assign(hist[hpos], { id: app.currentId, base: JSON.stringify(app.baseline), edited: app.edited });
+  if (window.__kit) window.__kit.syncHistory();
+}
+function goTo(i) {
+  if (i < 0 || i >= hist.length) return;
+  hpos = i; const s = hist[i];
+  setPreset(JSON.parse(s.look), s.id, 0.5);
+  app.baseline = JSON.parse(s.base); app.edited = s.edited;
+  app.lib.setCurrent(s.id); app.panels.onPresetLoaded(); showTitle(app.preset.name); app.saveSettings();
+  if (app.paused) app.togglePause();
+}
+app.history = { undo: () => { record(); goTo(hpos - 1); }, redo: () => goTo(hpos + 1), state: () => ({ undo: hpos > 0, redo: hpos < hist.length - 1 }) };
+
+// ---------------- small simulations beside the main picture ----------------
+// A preset runs in feedback buffers of its own on the main renderer. The mutation grid, the checks behind Evolve and
+// Surprise me, and tools/thumbs.py use these.
+app.makeSim = (pr, w, hh) => ({ pr: normalizePreset(pr), w, h: hh, targets: [app.renderer._target(w, hh), app.renderer._target(w, hh)], ph: newPhases(), v: null });
+app.freeSim = (s) => { const gl = app.renderer.gl; for (const t of s.targets) { gl.deleteTexture(t.tex); gl.deleteFramebuffer(t.fbo); } s.targets = []; };
+app.stepSim = (s, dt) => {
+  const R = app.renderer, main = R.targets;
+  s.v = advancePhases(app.mod.evaluate(s.pr, {}), s.ph, dt);
+  R.targets = s.targets; R.setAudio(smoothWave(app.audio.wave, s.v.waveSmooth), app.audio.spec); R.step(s.v, app.time); s.targets = R.targets; R.targets = main;
+};
+app.drawSim = (s, cv) => {
+  const R = app.renderer, out = R.canvas, main = R.targets;
+  if (out.width !== s.w || out.height !== s.h) { out.width = s.w; out.height = s.h; }
+  R.targets = s.targets; R.setIris(s.pr.iris && s.pr.iris.lut); R.present(s.v, app.time); R.targets = main;
+  if (cv.width !== s.w || cv.height !== s.h) { cv.width = s.w; cv.height = s.h; }
+  cv.getContext('2d').drawImage(out, 0, 0);
+};
+// not empty, not washed out
+const worth = (l) => l.mean > 0.012 && l.mean < 0.8 && l.hot < 0.4 && (l.off > 0.03 || l.mean > 0.1);
+const probe = h('canvas');
+function tryOut(pr) {
+  const s = app.makeSim(pr, 128, 80); let ok = true;
+  for (let i = 1; i <= 90 && ok; i++) { app.time += 1 / 60; app.audio.update(1 / 60); app.mod.update(1 / 60, app.audio.levels, s.pr.params); app.stepSim(s, 1 / 60); if (i === 60 || i === 90) { app.drawSim(s, probe); ok = worth(look(probe)); } }
+  app.freeSim(s); return ok;
+}
+function pickGood(make) {
+  if (app.glLost || !app.renderer.targets.length) return make();
+  let pr; for (let i = 0; i < 7; i++) { pr = make(); if (tryOut(pr)) break; }
+  app.resize(); return pr;
+}
+app.surprise = () => { if (app.paused) app.togglePause(); loadUnsaved(pickGood(randomPreset)); };
+app.evolve = () => {
+  if (app.paused) app.togglePause();
+  const keep = app.baseline, pr = pickGood(() => mutatePreset(app.preset, 0.4)); pr.name = app.preset.name;
+  loadUnsaved(pr); app.baseline = keep; record();
+};
+
+// ---------------- the controls on the picture (ui/simple.js); kit-glue.js decides which show ----------------
+function buildSimple() {
+  const stage = $('stage'), top = () => stage.style.setProperty('--sb-top', $('warn').offsetHeight + 'px');
+  new ResizeObserver(top).observe($('warn'));   // the flashing-lights warning stays in sight above the gallery and the grid
+  const fileOf = (n) => n.toLowerCase().replace(/[^a-z0-9]+/g, '-'), entry = (id) => { const e = app.lib.get(id); return { key: id, name: e.name, file: e.kind === 'factory' ? fileOf(e.name) : null }; };
+  app.fileOf = fileOf;
+  app.gallery = new Gallery({ host: stage, title: 'Presets', version: VERSION, current: () => app.currentId, onPick: (id) => { if (app.paused) app.togglePause(); app.loadById(id); },
+    groups: () => [['Your favorites', app.lib.ids('fav').map(entry)], ['Saved by you', app.lib.ids('mine').map(entry)], ['Imported', app.lib.ids('imported').map(entry)], ['Presets', app.lib.ids('factory').map(entry)]] });
+  let per = 9, last = 0, turn = 0;
+  const free = (tiles) => { for (const t of tiles) if (t.sim) { app.freeSim(t.sim); t.sim = null; } }; let mine = [];
+  app.grid = new MutationGrid({ host: stage, aspect: () => stage.clientWidth / Math.max(1, stage.clientHeight), parent: () => clonePreset(app.preset),
+    breed: (p, s) => { const m = mutatePreset(p, s * 0.9); m.name = p.name; return m; },
+    apply: (p) => { const keep = app.baseline; loadUnsaved(p, '', 0); app.baseline = keep; record(); },
+    begin: (tiles) => { free(mine); mine = tiles; last = 0; }, end: () => { free(mine); mine = []; app.resize(); },
+    frame: (tiles, me) => {
+      if (app.glLost) { me.close(); return; }
+      const now = performance.now(), raw = last ? now - last : 16, dt = Math.min(0.05, raw / 1000); last = now;
+      if (raw > 45) per = Math.max(2, per - 1); else if (raw < 24) per = Math.min(16, per + 1);   // a slow device moves fewer tiles a frame
+      app.time += dt; app.audio.update(dt); app.mod.update(dt, app.audio.levels, app.preset.params);
+      for (let k = 0; k < Math.min(per, tiles.length); k++) {
+        const t = tiles[turn++ % tiles.length]; if (!t.look) continue;
+        if (t.sim && t.simOf !== t.look) { app.freeSim(t.sim); t.sim = null; }
+        if (!t.sim) { t.sim = app.makeSim(t.look, me.tw, me.th); t.simOf = t.look; }
+        for (let i = t.ready ? 1 : 6; i > 0; i--) { app.stepSim(t.sim, t.ready ? dt * Math.max(1, tiles.length / per) : 1 / 60); t.n++; }
+        if (!t.ready && t.n < 48) continue;                       // a look needs a moment to grow before it is shown
+        app.drawSim(t.sim, t.cv);
+        if (!t.ready) { if (!t.mine && t.tries < 4 && !worth(look(t.cv))) me.again(t); else me.ready(t); }
+      }
+    } });
+  const src = { synth: () => app.useSynth(), mic: () => app.useMic(), file: () => file.click() };
+  const file = h('input', { type: 'file', accept: 'audio/*', hidden: true, onchange: () => { if (file.files[0]) app.useFile(file.files[0]); file.value = ''; } });
+  const strip = h('div', { class: 'sb-strip', role: 'group', 'aria-label': 'Sound', hidden: true }, [['synth', 'Built-in beat'], ['mic', 'Microphone'], ['file', 'Your song…']].map(([k, t]) => h('button', { type: 'button', 'data-src': k, text: t, onclick: src[k] })));
+  const { bar, btn } = buildBar(stage, [
+    ['presets', 'pictures', 'Presets', 'Pick a preset by its picture', () => app.gallery.open()],
+    ['more', 'more', 'More like this', 'See eight variations of this and pick the one you like', () => { if (app.paused) app.togglePause(); app.grid.open(true); }],
+    ['evolve', 'evolve', 'Evolve', 'Change this a little', app.evolve],
+    ['surprise', 'surprise', 'Surprise me', 'A brand-new random look', app.surprise],
+    ['sound', 'sound', 'Sound', 'What it moves to: a built-in beat, the microphone or a song', () => { strip.hidden = !strip.hidden; app.syncSimple(); }],
+    ['pause', 'pause', 'Pause', 'Stop or start the motion', () => app.togglePause()]
+  ]);
+  stage.append(strip, file);
+  app.simple = { bar, btn, strip };
+  app.syncSimple = () => {
+    setBtn(btn.pause, app.paused ? 'play' : 'pause', app.paused ? 'Play' : 'Pause'); btn.pause.classList.toggle('on', app.paused);
+    btn.sound.classList.toggle('on', !strip.hidden); btn.sound.setAttribute('aria-expanded', String(!strip.hidden));
+    for (const b of strip.children) { const on = b.dataset.src === app.audio.mode; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }
+  };
+  app.syncSimple();
+}
 
 // ---------------- render loop ----------------
 let last = performance.now(), acc = 0, cycleT = 0;
@@ -182,6 +296,7 @@ function loop(now) {
   if (app.glLost || !app.renderer.targets.length) { last = now; return; }   // lost context, or no size yet (first frames on phones)
   let dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
   last = now;
+  if (app.grid && app.grid.isOpen) return;   // the grid is using the renderer
   const o = app.out;
 
   if (app.paused && !app.stepOnce) {
@@ -218,6 +333,7 @@ function loop(now) {
 
 // ---------------- sizing / ui state ----------------
 app.resize = function () {
+  if (app.grid && app.grid.isOpen) return;   // it resizes when it closes
   const r = $('stage').getBoundingClientRect();
   if (r.width < 2 || r.height < 2) return;
   const dpr = Math.min(window.devicePixelRatio || 1, 2) * app.out.resScale;
@@ -228,8 +344,8 @@ app.togglePanel = function () {
   document.body.classList.toggle('nopanel');
   requestAnimationFrame(() => app.resize());
 };
-app.togglePause = function () { app.paused = !app.paused; app.panels.refreshPause(); app.toast(app.paused ? 'Paused' : 'Running'); };
-app.step = function () { app.paused = true; app.stepOnce = true; app.panels.refreshPause(); };
+app.togglePause = function () { app.paused = !app.paused; app.panels.refreshPause(); app.syncSimple(); app.toast(app.paused ? 'Paused' : 'Running'); };
+app.step = function () { app.paused = true; app.stepOnce = true; app.panels.refreshPause(); app.syncSimple(); };
 
 let titleTimer = 0;
 function showTitle(name) {
@@ -274,13 +390,13 @@ app.resetSettings = function () {
 };
 
 // ---------------- audio sources ----------------
-app.useSynth = function () { app.audio.useSynth(); app.panels.rebuildAudio(); app.toast('Synth pulse'); };
+app.useSynth = function () { app.audio.useSynth(); app.panels.rebuildAudio(); app.syncSimple(); app.toast('Synth pulse'); };
 app.useMic = async function () {
-  try { await app.audio.useMic(); app.panels.rebuildAudio(); app.toast('Listening to the microphone'); }
+  try { await app.audio.useMic(); app.panels.rebuildAudio(); app.syncSimple(); app.toast('Listening to the microphone'); }
   catch (e) { app.toast('Microphone unavailable: ' + (e.message || e.name), true); }
 };
 app.useFile = function (file) {
-  try { app.audio.useFile(file); app.panels.rebuildAudio(); app.toast('Playing ' + file.name); }
+  try { app.audio.useFile(file); app.panels.rebuildAudio(); app.syncSimple(); app.toast('Playing ' + file.name); }
   catch (e) { app.toast('Could not play file: ' + e.message, true); }
 };
 
