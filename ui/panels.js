@@ -143,6 +143,9 @@ export function buildPanels(app) {
         button('New random', () => app.newRandom(), 'Generate a fresh preset (G)', 'primary'),
         button('Mutate', () => app.mutate(mutAmt), 'Nudge the current preset (M)'),
         button('Revert', () => app.revert(), 'Undo all edits since it was loaded')),
+      el('div', { class: 'bar' },
+        button('Mutation grid', () => app.grid.open(), 'This look with 8 or 15 changed copies running beside it: click one to breed from it'),
+        button('Presets as pictures', () => app.gallery.open(), 'Pick a preset by its picture')),
       numberRow({ label: 'Mutate amount', min: 0.05, max: 1, step: 0.01, value: mutAmt, onInput: (v) => { mutAmt = v; } }).root,
     );
     pg.append(gen.root);
